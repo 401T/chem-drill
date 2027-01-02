@@ -15,32 +15,40 @@ const split=t=>{const m=/^\\ce\{(.*)\}$/.exec(t);if(!m||t.length<12)return[t];
 const T=s=>s.split(/(\$[^$]+\$)/).map(p=>{if(p[0]==='$'&&p.length>2){if(!tex.has(p))tex.set(p,split(p.slice(1,-1)).map(t=>katex.renderToString(t,{throwOnError:false})).join('<wbr>'));return tex.get(p)}
   return esc(p)}).join('').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>');
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const hit=q=>{const p=P[q.p];return(!flt.f||p.f===flt.f)&&(!flt.u||p.u===flt.u)&&(!flt.from||q.y>=+flt.from)&&(!flt.to||(q.y&&q.y<=+flt.to))&&(!flt.s||(flt.s==='moshi')===q.moshi)};
+// 出どころ：過去問／予想／正誤
+const kind=q=>!q.moshi?'kako':q.id.startsWith('ts-')?'seigo':'moshi';
+const hit=q=>{const p=P[q.p];return(!flt.f||p.f===flt.f)&&(!flt.u||p.u===flt.u)&&(!flt.from||q.y>=+flt.from)&&(!flt.to||(q.y&&q.y<=+flt.to))&&(!flt.s||flt.s===kind(q))};
 // 絞り込みで本編が外れた論点は，残った類題の先頭を代わりに出す（論点を落とさない）
-const pool=()=>{const seen=new Set();return Q.filter(hit).sort((a,b)=>b.main-a.main).filter(q=>{const k=q.main||!seen.has(q.p);seen.add(q.p);return k}).sort((a,b)=>a.p-b.p)};
+// 予想・正誤に絞ったときは，同じ論点の問題も省かずに全部出す
+const pool=()=>{if(flt.s==='moshi'||flt.s==='seigo')return Q.filter(hit).sort((a,b)=>a.p-b.p);const seen=new Set();return Q.filter(hit).sort((a,b)=>b.main-a.main).filter(q=>{const k=q.main||!seen.has(q.p);seen.add(q.p);return k}).sort((a,b)=>a.p-b.p)};
 // 類題：解いた回数の少ない順
 const like=q=>Q.filter(z=>z.p===q.p&&z!==q).sort((a,b)=>(rec[a.id]?.n||0)-(rec[b.id]?.n||0));
 const wrong=()=>Q.filter(q=>hit(q)&&rec[q.id]?.x);
 const page=h=>{app.innerHTML=h;scrollTo(0,0)};
 const on=(s,f)=>app.querySelectorAll(s).forEach(e=>e.onclick=()=>f(e));
 
+let setOpen=false;
 function home(){
   const fs=uniq(P.map(p=>p.f)),us=uniq(P.filter(p=>!flt.f||p.f===flt.f).map(p=>p.u)),ys=uniq(Q.map(q=>q.y).filter(Boolean)).sort((a,b)=>a-b);
   if(flt.u&&!us.includes(flt.u))flt.u='';
   const all=pool(),rest=all.filter(q=>!rec[q.id]),list=flt.done?rest:all,w=wrong();
   const opt=(v,t,c)=>`<option value="${v}"${v===String(c)?' selected':''}>${t}</option>`;
   const chip=(k,v,t)=>`<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${flt[k]===v}">${t}</button>`;
-  page(`<header><h1>化学 知識ドリル</h1><p>${all.length}問のうち${all.length-rest.length}問を解いた</p></header>
-  <section><h2>分野</h2><div class="chips">${chip('f','','すべて')}${fs.map(f=>chip('f',f,f)).join('')}</div>
+  const now=[flt.u||flt.f,{kako:'過去問',moshi:'予想',seigo:'正誤'}[flt.s],(flt.from||flt.to)&&`${flt.from}〜${flt.to}年度`,flt.done&&'まだの問題だけ',flt.o==='seq'&&'単元順'].filter(Boolean).join('・');
+  page(`<header><h1>化学 知識ドリル</h1><progress max="${all.length||1}" value="${all.length-rest.length}"></progress><p>${all.length-rest.length}／${all.length}問</p></header>
+  ${run?`<button class="go" id="cont">続きから<small>${run.i+1}／${run.l.length}問目</small></button>`:''}
+  <button class="${run?'sub':'go'}" id="go"${list.length?'':' disabled'}>${list.length?(run?'新しく始める':'始める')+`<small>${list.length}問</small>`:'あてはまる問題がありません'}</button>
+  ${w.length?`<button class="sub ngt" id="bad">間違えた問題<small>${w.length}問</small></button>`:''}
+  <details id="set"${setOpen?' open':''}><summary>絞り込み${now?`<small>${esc(now)}</small>`:''}</summary>
+  <div class="chips">${chip('f','','すべて')}${fs.map(f=>chip('f',f,f)).join('')}</div>
+  <div class="chips">${chip('s','','すべて')}${chip('s','kako','過去問')}${chip('s','moshi','予想')}${chip('s','seigo','正誤')}</div>
+  <div class="chips">${chip('o','rand','ランダム')}${chip('o','seq','単元順')}</div>
   <label class="row"><span>単元</span><select data-k="u">${opt('','すべて',flt.u)}${us.map(u=>opt(u,u,flt.u)).join('')}</select></label>
   <div class="row"><span>年度</span><select data-k="from" aria-label="年度の始め">${opt('','最初',flt.from)}${ys.map(y=>opt(String(y),y,flt.from)).join('')}</select>〜<select data-k="to" aria-label="年度の終わり">${opt('','最後',flt.to)}${ys.map(y=>opt(String(y),y,flt.to)).join('')}</select></div>
-  ${Q.some(q=>q.moshi)?`<h2>出典</h2><div class="chips">${chip('s','','すべて')}${chip('s','kako','過去問')}${chip('s','moshi','模試')}</div>`:''}
-  <h2>順番</h2><div class="chips">${chip('o','rand','ランダム')}${chip('o','seq','単元順')}</div>
-  <label class="row chk"><input type="checkbox" id="done"${flt.done?' checked':''}>まだ解いていない問題だけ</label></section>
-  ${run?`<button class="sub" id="cont">続きから（${run.i+1}／${run.l.length}問目）</button>`:''}
-  <button class="go" id="go"${list.length?'':' disabled'}>${list.length?list.length+'問を始める':'あてはまる問題がありません'}</button>
-  <button class="go bad" id="bad"${w.length?'':' disabled'}>${w.length?`間違えた問題だけ（${w.length}問と類題）`:'間違えた問題はありません'}</button>
-  <nav><button id="pl">論点の一覧</button><button id="el">確認した試験</button><button id="xl">対象外の設問</button><button id="rs">記録を消す</button></nav>`);
+  <label class="row chk"><input type="checkbox" id="done"${flt.done?' checked':''}>まだ解いていない問題だけ</label>
+  <nav><button id="pl">論点の一覧</button><button id="el">確認した試験</button><button id="xl">対象外の設問</button><button id="rs">記録を消す</button></nav></details>
+  <p class="keys"><kbd>1</kbd>〜<kbd>9</kbd> 選ぶ　<kbd>Enter</kbd> 次へ　<kbd>Esc</kbd> 戻る</p>`);
+  document.getElementById('set').ontoggle=e=>{setOpen=e.target.open};
   on('.chip',e=>{flt[e.dataset.k]=e.dataset.v;if(e.dataset.k==='f')flt.u='';store.set('flt',flt);home()});
   app.querySelectorAll('select').forEach(e=>e.onchange=()=>{flt[e.dataset.k]=e.value;store.set('flt',flt);home()});
   document.getElementById('done').onchange=e=>{flt.done=e.target.checked;store.set('flt',flt);home()};
@@ -56,7 +64,7 @@ function quiz(){
   if(run.i>=run.l.length)return end();
   const q=by[run.l[run.i]],p=P[q.p],need=q.a.length,rui=run.r?.includes(q.id);let sel=[],done=false;
   page(`<div class="top"><button id="quit" aria-label="やめて最初の画面へ">×</button><progress max="${run.l.length}" value="${run.i}"></progress><span>${run.i+1}／${run.l.length}</span></div>
-  <article><p class="src">${q.moshi?'<b class="tag mo">模試</b>':'<b class="tag">過去問</b>'}${rui?'<b class="tag ru">類題</b>':''}${esc(q.src)}${q.m?`（${esc(q.m)}）`:''}<br>${esc(q.kt)}</p>
+  <article><p class="src">${rui?'<b class="tag ru">類題</b>':''}${esc(q.src)}${q.m?`（${esc(q.m)}）`:''}${q.y&&q.y<2025?`・${esc(q.kt.replace(/（.*/,''))}`:''}</p>
   <div class="stem">${q.q.map(t=>`<p>${T(t)}</p>`).join('')}</div>
   ${q.fig.map(g=>`<figure><img src="${G[g[0]]}" alt="${esc(g[1])}"></figure>`).join('')}
   ${q.s.length?`<ul class="st">${q.s.map(s=>`<li><b>${esc(s[0])}</b><div>${T(s[1])}<p class="ex" hidden>${T(s[2])}</p></div></li>`).join('')}</ul>`:''}
@@ -77,7 +85,7 @@ function quiz(){
     app.querySelectorAll('.ex').forEach(x=>x.hidden=false);
     document.getElementById('res').innerHTML=`<div class="res ${ok?'ok':'ng'}"><b>${ok?'正解':'不正解'}</b><span>正解は ${q.a.map(j=>CI[j]).join('，')}</span>${q.note?`<p>${T(q.note)}</p>`:''}<p class="pt">${esc(p.f)}・${esc(p.u)}：${esc(p.n)}</p></div>`;
     const n=document.getElementById('next');n.hidden=false;n.textContent=run.i<run.l.length?'次へ':'結果を見る';n.className='go '+(ok?'ok':'ng');
-    n.insertAdjacentHTML('afterbegin',`<small>${ok?'正解':'不正解　正解は '+q.a.map(j=>CI[j]).join('，')}</small>`);n.onclick=quiz});
+    n.insertAdjacentHTML('beforeend','<kbd>Enter</kbd>');n.insertAdjacentHTML('afterbegin',`<small>${ok?'正解':'不正解　正解は '+q.a.map(j=>CI[j]).join('，')}</small>`);n.onclick=quiz});
 }
 function end(){const r=run;run=null;store.set('run',null);
   page(`<header><h1>${r.l.length}問のうち${r.ok}問正解</h1></header>${r.ng.length?`<section><h2>間違えた論点</h2><ul class="pl">${uniq(r.ng.map(i=>by[i].p)).map(i=>`<li>${esc(P[i].n)}<small>${esc(P[i].f)}・${esc(P[i].u)}</small></li>`).join('')}</ul></section><button class="go bad" id="again">間違えた${r.ng.length}問をもう一度</button>`:''}<button class="sub" id="h">最初の画面へ</button>`);
@@ -92,6 +100,17 @@ function points(){const m={},c={};for(const q of Q){(m[q.p]||=[]).push(q);q.also
   on('#h',home);on('[data-p]',e=>begin((m[e.dataset.p]||c[e.dataset.p]).map(q=>q.id)))}
 function exams(){page(back('確認した試験')+`<div class="tw"><table><tr><th>試験<th>確認<th>本編<th>類題<th>対象外</tr>${E.map(e=>`<tr><td>${esc(e.t)}<small>${esc(e.kt)}・${e.full?'全問を確認':'一部だけ確認'}</small><td>${e.main+e.rui+e.out}<td>${e.main}<td>${e.rui}<td>${e.out}</tr>`).join('')}<tr><th>合計<th>${Q.length+X.length}<th>${Q.filter(q=>q.main).length}<th>${Q.filter(q=>!q.main).length}<th>${X.length}</tr></table></div>`);on('#h',home)}
 function excluded(){page(back('対象外の設問')+`<ul class="pl">${X.map(x=>`<li>${esc(x.t)} ${esc(x.n)}<small><b>${esc(x.r)}</b>　${esc(x.d)}</small></li>`).join('')}</ul>`);on('#h',home)}
+// キーボード：1〜9・0で選ぶ，Enter・スペース・→で進む，Escで最初の画面へ。押しっぱなしでは進めない
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  const $=s=>app.querySelector(s),d=/^(?:Digit|Numpad)(\d)$/.exec(e.code),tap=b=>{if(b){e.preventDefault();b.click()}};
+  if(e.code==='Escape')return tap($('#quit')||$('#h'));
+  if(d)return e.shiftKey?undefined:tap($(`.op[data-i="${(+d[1]+9)%10}"]:not(:disabled)`));
+  if(!['Enter','NumpadEnter','Space','ArrowRight'].includes(e.code))return;
+  const n=$('#next:not([hidden])');if(n)return tap(n);
+  // ほかのボタンや欄を選んでいるときは，その操作を優先する
+  if(e.code!=='ArrowRight'&&(document.activeElement===document.body||!document.activeElement))tap($('#cont')||$('#again')||$('#go:not(:disabled)')||(!$('.op')&&!$('.pl')&&!$('.tw')&&$('#h')));
+});
 window.CD={Q,begin,home,get run(){return run}};
 home();
 }

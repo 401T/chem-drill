@@ -16,7 +16,7 @@ const start=async key=>{const raw=await open(key,'bank');
 let saved;try{saved=await idb('get',meta.salt)}catch(e){}
 if(saved)try{await start(saved);return}catch(e){console.error(e)}
 app.innerHTML='<div class="gate"><h1>化学 知識ドリル</h1><form id="f"><label for="pw">パスワード</label><input id="pw" type="password" autocomplete="current-password" autocapitalize="off" required><button class="go">開く</button><p id="m" role="status"></p></form></div>';
-const m=document.getElementById('m');
+const m=document.getElementById('m');if(matchMedia('(pointer:fine)').matches)document.getElementById('pw').focus();
 document.getElementById('f').onsubmit=async e=>{e.preventDefault();m.textContent='確認しています…';let key;
   try{key=await derive(document.getElementById('pw').value);await open(key,'check')}catch(e){m.textContent='パスワードが違います。';return}
   try{await idb('put',key,meta.salt)}catch(e){}
