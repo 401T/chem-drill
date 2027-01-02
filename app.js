@@ -84,7 +84,7 @@ function quiz(){
     ops.forEach((b,j)=>{b.disabled=true;b.classList.toggle('ok',q.a.includes(j));b.classList.toggle('ng',sel.includes(j)&&!q.a.includes(j))});
     app.querySelectorAll('.ex').forEach(x=>x.hidden=false);
     document.getElementById('res').innerHTML=`<div class="res ${ok?'ok':'ng'}"><span class="vh">${ok?'正解':'不正解'}。正解は ${q.a.map(j=>CI[j]).join('，')}</span>${q.note?`<p>${T(q.note)}</p>`:''}<p class="pt">${esc(p.f)}・${esc(p.u)}：${esc(p.n)}</p></div>`;
-    const n=document.getElementById('next');n.hidden=false;n.textContent=run.i<run.l.length?'次へ':'結果を見る';
+    const n=document.getElementById('next');n.hidden=false;n.textContent=run.i<run.l.length?'次へ':'結果を見る';n.className=ok?'go':'go ng';
     n.insertAdjacentHTML('afterbegin',`<small>${ok?'正解':'不正解　正解は '+q.a.map(j=>CI[j]).join('，')}</small>`);n.onclick=quiz});
 }
 function end(){const r=run;run=null;store.set('run',null);
